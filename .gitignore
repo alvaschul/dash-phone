@@ -1,0 +1,15 @@
+*.apk
+*.idsig
+build/
+.gradle/
+app/build/
+*.jks
+*.keystore
+*.pass
+.env
+*token*.json
+relay-state*
+state.json
+__pycache__/
+shots/
+local.properties

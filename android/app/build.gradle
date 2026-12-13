@@ -1,0 +1,83 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.plugin.compose"
+}
+
+// Signing identity is the SAME keystore as v1 (~/.dash-phone/, mode 600,
+// never committed) so v1.1 installs as an update: no uninstall, no re-pair,
+// permissions and token persist.
+def keyDir = new File(System.getProperty("user.home"), ".dash-phone")
+def keystoreFile = new File(keyDir, "keystore.jks")
+def keyPassFile = new File(keyDir, "keystore.pass")
+// Signing is optional at build time: without the keystore (e.g. a build
+// server) assembleRelease produces an unsigned APK that is then zipaligned
+// + signed locally with the same key. The keystore never leaves this VM.
+def haveKey = keystoreFile.exists() && keyPassFile.exists()
+def keyPass = haveKey ? keyPassFile.text.trim() : ""
+
+android {
+    namespace "cloud.alvaschul.dashphone"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "cloud.alvaschul.dashphone"
+        minSdk 26
+        targetSdk 34
+        versionCode 2
+        versionName "1.1"
+    }
+
+    signingConfigs {
+        release {
+            if (haveKey) {
+                storeFile keystoreFile
+                storePassword keyPass
+                keyAlias "dashphone"
+                keyPassword keyPass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (haveKey) signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+
+    // Existing Java logic + resources live where they always did;
+    // only the Compose UI is new Kotlin.
+    sourceSets {
+        main {
+            manifest.srcFile "../AndroidManifest.xml"
+            java.srcDirs = ["../src"]
+            kotlin.srcDirs = ["src/main/kotlin"]
+            res.srcDirs = ["../res"]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose true
+    }
+}
+
+dependencies {
+    // Compose BOM pins ui / foundation / animation / material3 versions.
+    implementation platform("androidx.compose:compose-bom:2024.09.00")
+    implementation "androidx.activity:activity-compose:1.9.2"
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.foundation:foundation"
+    implementation "androidx.compose.animation:animation"
+    implementation "androidx.compose.material3:material3"
+    // Haze: real backdrop blur + tint through the glass panels (the one
+    // effect Compose cannot do alone). Earns its place; nothing else added.
+    implementation "dev.chrisbanes.haze:haze:0.7.3"
+}

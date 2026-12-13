@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dash Phone</string>
+    <string name="accessibility_description">Lets Dash (your own agent, via your relay) tap, swipe, type, read the screen tree and click by text on this phone. Pause anytime in the Dash Phone app.</string>
+</resources>

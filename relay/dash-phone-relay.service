@@ -1,0 +1,21 @@
+[Unit]
+Description=Dash Phone relay (phone WebSocket + localhost admin API)
+After=network.target
+
+[Service]
+Type=simple
+User=dashphone
+Group=dashphone
+WorkingDirectory=/opt/dash-phone-relay
+Environment=DASH_PHONE_DIR=/opt/dash-phone-relay
+ExecStart=/usr/bin/python3 /opt/dash-phone-relay/relay.py
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/dash-phone-relay
+
+[Install]
+WantedBy=multi-user.target
