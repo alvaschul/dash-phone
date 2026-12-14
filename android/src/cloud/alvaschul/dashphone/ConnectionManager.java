@@ -13,12 +13,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Singleton owning the relay WebSocket: pairing, token auth, auto-reconnect
- * with backoff (2s doubling to a 60s cap), status pushes, and dispatch of
- * the fixed command set. No shell, no arbitrary intents, no file access —
- * only the commands in PROTOCOL.md exist.
- */
+
 final class ConnectionManager {
     private static final ConnectionManager INSTANCE = new ConnectionManager();
 
@@ -49,7 +44,7 @@ final class ConnectionManager {
         }
     }
 
-    /** Begin (or restart) a pairing connection with the given 6-digit code. */
+
     synchronized void startPairing(Context ctx, String code) {
         start(ctx);
         pairCode = code;
@@ -61,7 +56,7 @@ final class ConnectionManager {
         PhoneService.refreshNotification();
     }
 
-    /** URL/token/paused changed: drop the socket so the loop reconnects fresh. */
+
     void reconnectNow() {
         restartRequested = true;
         WsClient c = client;
@@ -100,7 +95,7 @@ final class ConnectionManager {
                 });
                 client = ws;
                 LogStore.add(code != null ? "Connecting for pairing…" : "Connecting to relay…");
-                ws.run(); // blocks until close/error
+                ws.run();
                 if (gotHelloOrPaired[0]) backoffMs = 2000;
             } catch (Exception e) {
                 if (!restartRequested) {
@@ -113,11 +108,10 @@ final class ConnectionManager {
             }
             if (restartRequested) {
                 restartRequested = false;
-                continue; // immediate reconnect (pairing, token/url change)
+                continue;
             }
-            // Pairing connections are held open by the relay for up to
-            // 10 minutes; if one drops, keep the code and retry on backoff
-            // until paired or the user generates a new code.
+
+
             sleepQuiet(backoffMs);
             backoffMs = Math.min(backoffMs * 2, 60000);
         }
@@ -172,7 +166,6 @@ final class ConnectionManager {
         }
     }
 
-    // ---- status ---------------------------------------------------------
 
     JSONObject statusJson() {
         JSONObject o = new JSONObject();
@@ -227,12 +220,11 @@ final class ConnectionManager {
         }
     }
 
-    // ---- commands (fixed set only) --------------------------------------
 
     private void executeCommand(String id, String cmd, JSONObject args) {
         if (args == null) args = new JSONObject();
         if ("push_file".equals(cmd)) {
-            // name + size only in the log — never the payload
+
             String name = args.optString("filename", "?")
                     .replaceAll("[\\r\\n]", " ");
             LogStore.add("cmd push_file " + name + " (" + args.optLong("size", -1) + " bytes)");

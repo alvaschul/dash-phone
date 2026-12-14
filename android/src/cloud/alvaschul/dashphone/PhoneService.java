@@ -48,9 +48,8 @@ public class PhoneService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_PROJECTION.equals(intent.getAction())) {
-            // Android 14: the foreground service must declare the
-            // mediaProjection type (after the user grants consent) before
-            // createVirtualDisplay is called.
+
+
             goForeground(true);
             int resultCode = intent.getIntExtra("resultCode", 0);
             Intent data = intent.getParcelableExtra("data");
@@ -80,7 +79,7 @@ public class PhoneService extends Service {
                 startForeground(NOTIF_ID, n);
             }
         } catch (Exception e) {
-            // e.g. mediaProjection type requested without a live grant token.
+
             try {
                 if (Build.VERSION.SDK_INT >= 29) {
                     startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);

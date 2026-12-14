@@ -18,13 +18,9 @@ import java.util.Map;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
-/**
- * Minimal RFC 6455 WebSocket client over a plain or TLS socket.
- * Text frames (with fragmentation reassembly), ping/pong, close.
- * Client frames are masked as required. No third-party code.
- */
+
 final class WsClient {
-    // push_file carries a <=25 MiB file as base64 JSON (~33 MiB message).
+
     private static final long MAX_MESSAGE_BYTES = 40L * 1024 * 1024;
 
     interface Listener {
@@ -46,7 +42,7 @@ final class WsClient {
         this.listener = listener;
     }
 
-    /** Connects, performs the HTTP upgrade, then blocks reading frames until close/error. */
+
     void run() throws Exception {
         URI uri = new URI(url);
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
@@ -65,7 +61,7 @@ final class WsClient {
             SSLSocket ssl = (SSLSocket) f.createSocket();
             ssl.connect(new InetSocketAddress(host, port), 15000);
             ssl.setSoTimeout(0);
-            // Hostname verification + SNI via the platform parameters.
+
             javax.net.ssl.SSLParameters params = ssl.getSSLParameters();
             params.setEndpointIdentificationAlgorithm("HTTPS");
             params.setServerNames(java.util.Collections.singletonList(
@@ -106,10 +102,10 @@ final class WsClient {
 
         String statusLine = readLine(in);
         if (statusLine == null) throw new EOFException("Relay closed during handshake");
-        // Drain response headers.
+
         String line;
         while ((line = readLine(in)) != null && !line.isEmpty()) {
-            // headers ignored; 101 is what matters
+
         }
         if (!statusLine.contains(" 101")) {
             throw new IOException("Relay refused upgrade: " + statusLine.trim());
@@ -163,18 +159,18 @@ final class WsClient {
             }
 
             switch (opcode) {
-                case 0x9: // ping -> pong with same payload
+                case 0x9:
                     sendFrame(0xA, payload);
                     break;
-                case 0xA: // pong: ignore
+                case 0xA:
                     break;
-                case 0x8: // close
+                case 0x8:
                     try { sendFrame(0x8, new byte[0]); } catch (Exception ignored) {}
                     closed = true;
                     listener.onClosed("relay sent close");
                     return;
-                case 0x1: // text
-                case 0x2: // binary (treated as text; protocol is JSON text)
+                case 0x1:
+                case 0x2:
                     if (fin) {
                         listener.onText(new String(payload, StandardCharsets.UTF_8));
                     } else {
@@ -183,7 +179,7 @@ final class WsClient {
                         fragmentOpcode = opcode;
                     }
                     break;
-                case 0x0: // continuation
+                case 0x0:
                     if (fragment == null) throw new IOException("Continuation without start frame");
                     fragment.write(payload);
                     if (fragment.size() > MAX_MESSAGE_BYTES) throw new IOException("Message too large");

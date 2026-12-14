@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Dash Phone v1.1 — Gradle + Jetpack Compose build.
-# Same signing keystore as v1 (~/.dash-phone/, never committed) so the APK
-# installs as an update over v1: no uninstall, no re-pair.
+
+
 set -euo pipefail
 
 export TMPDIR="${TMPDIR:-$HOME/.cache/tmpdir}"

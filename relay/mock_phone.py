@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Mock Dash Phone client (stdlib only) for testing the relay.
 
-Pairs fresh on every run — contains no real token, and never prints one.
-
-Usage:
-  python3 mock_phone.py proof [--ws wss://agentring.alvaschul.cloud/phone/ws]
-                              [--admin http://127.0.0.1:8792]
-      Runs the full proof suite. WARNING: it starts by revoking any paired
-      token and ends unpaired — NEVER run it against the live relay while
-      Alva's phone is paired. Run it against a throwaway local relay:
-        DASH_PHONE_DIR=$(mktemp -d) python3 relay.py &
-        python3 mock_phone.py proof --ws ws://127.0.0.1:8791/ws \
-                                    --admin http://127.0.0.1:8792
-
-  python3 mock_phone.py pair [--ws ...] [--admin ...]
-      Just pairs, reconnects with the token, answers ping/status cmds until Ctrl-C.
-"""
 
 import argparse
 import base64
@@ -34,7 +18,6 @@ import urllib.parse
 import urllib.request
 
 
-# ------------------------------------------------------------ WS client ----
 class WSClient:
     def __init__(self, url, headers=None, timeout=15):
         parts = urllib.parse.urlsplit(url)
@@ -107,7 +90,7 @@ class WSClient:
         self.send_frame(0x1, json.dumps(obj))
 
     def recv_msg(self, timeout=15):
-        """Returns (opcode, payload). Answers pings automatically."""
+
         self.sock.settimeout(timeout)
         frag_op, parts = None, []
         while True:
@@ -160,7 +143,6 @@ class WSClient:
         self.closed = True
 
 
-# --------------------------------------------------------------- helpers ----
 def admin(admin_base, method, path, body=None):
     req = urllib.request.Request(
         admin_base + path, method=method,
@@ -183,13 +165,13 @@ def check(name, cond, evidence=""):
 
 
 class AutoPhone(threading.Thread):
-    """Background mock phone: answers cmds; can ignore one cmd on demand."""
+
 
     def __init__(self, ws):
         super().__init__(daemon=True)
         self.ws = ws
         self.ignore_next = False
-        self.paused = False      # simulate the app PAUSE kill switch
+        self.paused = False
         self.last_push = None
         self.received = []
         self.stop_flag = False
@@ -210,7 +192,7 @@ class AutoPhone(threading.Thread):
                 continue
             cmd, cid = msg.get("cmd"), msg.get("id")
             if self.paused and cmd != "status":
-                # mirrors the app: PAUSE refuses everything except status
+
                 self.ws.send_json({"type": "result", "id": cid, "ok": False,
                                    "error": "paused"})
             elif cmd == "push_file":
@@ -228,7 +210,7 @@ class AutoPhone(threading.Thread):
                     "sha256": self.last_push["sha256"]}})
             elif cmd == "screenshot":
                 data = {"image_base64": "A" * 500_000, "format": "png"}
-                # send fragmented to prove relay reassembly
+
                 payload = json.dumps({"type": "result", "id": cid, "ok": True, "data": data})
                 half = len(payload) // 2
                 self.ws.send_frame(0x1, payload[:half], fin=False)
@@ -241,18 +223,17 @@ class AutoPhone(threading.Thread):
                                    "data": {"cmd": cmd, "args": msg.get("args")}})
 
 
-# ----------------------------------------------------------------- proof ----
 def proof(ws_url, admin_base):
     print(f"== Dash Phone relay proof ==\nws={ws_url}\nadmin={admin_base}")
 
-    # start clean
+
     admin(admin_base, "POST", "/token/revoke", {})
     code, st = admin(admin_base, "GET", "/status")
     check("admin /status reachable, unpaired at start",
           code == 200 and st["paired"] is False and st["phone_connected"] is False,
           f"paired={st.get('paired')} phone_connected={st.get('phone_connected')}")
 
-    # 1a. unauthenticated connect -> error + close
+
     ws = WSClient(ws_url)
     msg = ws.recv_json()
     nxt = ws.recv_json()
@@ -261,7 +242,7 @@ def proof(ws_url, admin_base):
           f"first={msg} close_code={nxt.get('code')}")
     ws.close()
 
-    # 1b. bad token -> error + close
+
     ws = WSClient(ws_url, {"Authorization": "Bearer definitely-not-the-token"})
     msg = ws.recv_json()
     nxt = ws.recv_json()
@@ -270,15 +251,15 @@ def proof(ws_url, admin_base):
           f"first={msg} close_code={nxt.get('code')}")
     ws.close()
 
-    # 1c. unknown command via admin -> rejected (validated before phone check)
+
     code, body = admin(admin_base, "POST", "/cmd", {"cmd": "rm_rf", "args": {}})
     check("unknown command rejected by admin", code == 400, f"http={code} body={body}")
 
-    # 1d. allowed command with no phone -> truthful 503
+
     code, body = admin(admin_base, "POST", "/cmd", {"cmd": "ping", "args": {}, "timeout_s": 3})
     check("cmd with no phone -> 503", code == 503, f"http={code} body={body}")
 
-    # 2. pairing flow
+
     pair_code = f"{secrets.randbelow(1_000_000):06d}"
     ws = WSClient(ws_url, {"X-Pair-Code": pair_code, "X-Device": "MockPhone (proof)"})
     time.sleep(0.5)
@@ -298,7 +279,7 @@ def proof(ws_url, admin_base):
     ws.close()
     time.sleep(0.5)
 
-    # reconnect with token -> hello
+
     ws = WSClient(ws_url, {"Authorization": f"Bearer {token}", "X-Device": "MockPhone (proof)"})
     msg = ws.recv_json()
     check("reconnect with token -> hello",
@@ -313,7 +294,7 @@ def proof(ws_url, admin_base):
           st["phone_connected"] is True and (st["last_status"] or {}).get("battery") == 87,
           f"device={st.get('device')} last_status={st.get('last_status')}")
 
-    # 3a. ping round-trip
+
     t0 = time.time()
     code, body = admin(admin_base, "POST", "/cmd",
                        {"cmd": "ping", "args": {"n": 1}, "timeout_s": 10})
@@ -321,7 +302,7 @@ def proof(ws_url, admin_base):
           code == 200 and body.get("ok") is True and body["data"]["pong"] is True,
           f"http={code} rtt_ms={round((time.time()-t0)*1000)} data={body.get('data')}")
 
-    # 3b. screenshot-shaped large result (~500KB base64, fragmented)
+
     t0 = time.time()
     code, body = admin(admin_base, "POST", "/cmd",
                        {"cmd": "screenshot", "args": {}, "timeout_s": 30})
@@ -330,7 +311,7 @@ def proof(ws_url, admin_base):
           code == 200 and body.get("ok") is True and img_len == 500_000,
           f"http={code} image_base64_len={img_len} rtt_ms={round((time.time()-t0)*1000)}")
 
-    # 3c. timeout -> 504
+
     phone.ignore_next = True
     t0 = time.time()
     code, body = admin(admin_base, "POST", "/cmd",
@@ -339,13 +320,13 @@ def proof(ws_url, admin_base):
           code == 504 and body.get("error") == "timeout",
           f"http={code} waited_s={round(time.time()-t0,1)} body={body}")
 
-    # relay still healthy after timeout: another ping
+
     code, body = admin(admin_base, "POST", "/cmd",
                        {"cmd": "ping", "args": {}, "timeout_s": 10})
     check("ping still works after timeout", code == 200 and body.get("ok") is True,
           f"http={code}")
 
-    # 3d. push_file round-trip (valid 1x1 PNG, bytes intact)
+
     png = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")
     code, body = admin(admin_base, "POST", "/push", {
@@ -360,7 +341,7 @@ def proof(ws_url, admin_base):
           and pdata.get("relative_path") == "Pictures/DashPhone",
           f"http={code} data={ {k: pdata.get(k) for k in ('name','size','mime_type','relative_path')} }")
 
-    # 3e. push validation rejections (relay-side, before reaching phone)
+
     b64png = base64.b64encode(png).decode()
     code, body = admin(admin_base, "POST", "/push",
                        {"filename": "../evil.png", "data_base64": b64png})
@@ -381,7 +362,7 @@ def proof(ws_url, admin_base):
           f"http={code} body={body}")
     del big
 
-    # 3f. PAUSE refuses push_file (mock mirrors app kill switch)
+
     phone.paused = True
     code, body = admin(admin_base, "POST", "/push",
                        {"filename": "mock-push-test.png", "data_base64": b64png,
@@ -391,7 +372,7 @@ def proof(ws_url, admin_base):
           code == 200 and body.get("ok") is False and body.get("error") == "paused",
           f"http={code} body={body}")
 
-    # 4. revoke -> unpaired, phone disconnected, old token dead
+
     code, body = admin(admin_base, "POST", "/token/revoke", {})
     check("revoke mock token", code == 200 and body.get("revoked") is True, f"http={code}")
     time.sleep(0.7)

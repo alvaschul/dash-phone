@@ -16,13 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/**
- * push_file (v1.1): save one image/video pushed by Dash into the phone
- * gallery via MediaStore (Pictures/DashPhone), so gallery / Facebook photo
- * pickers see it. Validated here as well as on the relay: basename only,
- * image/video extensions only, mime must match the extension, <= 25 MiB.
- * No storage permission needed on Android 10+ for inserting own media.
- */
+
 final class FilePush {
     private static final long MAX_BYTES = 25L * 1024 * 1024;
     private static final Pattern NAME_RE = Pattern.compile(
@@ -56,7 +50,7 @@ final class FilePush {
         }
         String b64 = args.optString("data_base64", "");
         if (b64.isEmpty()) throw new Exception("data_base64 required");
-        // Reject oversize before decoding (base64 expands 3 bytes -> 4 chars).
+
         if (b64.length() > ((MAX_BYTES + 2) / 3) * 4 + 4) {
             throw new Exception("file too large (max " + MAX_BYTES + " bytes)");
         }
@@ -110,8 +104,7 @@ final class FilePush {
             throw e;
         }
 
-        // MediaStore may rename on collision (e.g. "name (1).jpg"); report
-        // the real saved name.
+
         String savedName = filename;
         Cursor c = null;
         try {

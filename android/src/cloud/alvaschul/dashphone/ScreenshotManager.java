@@ -19,15 +19,7 @@ import android.view.WindowManager;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 
-/**
- * Holds the MediaProjection grant. Android gives one consent per boot
- * (and per grant); when it dies the user must tap "Grant screen capture"
- * again — the UI and status say so honestly.
- *
- * Frames are cached (downscaled to max width 1080) as they arrive, because
- * a VirtualDisplay only produces a new frame when the screen changes;
- * acquiring on demand would return null on a static screen.
- */
+
 final class ScreenshotManager {
     private static final ScreenshotManager INSTANCE = new ScreenshotManager();
 
@@ -129,9 +121,9 @@ final class ScreenshotManager {
         return Bitmap.createScaledBitmap(bmp, maxWidth, h, true);
     }
 
-    /** Base64 JPEG (max width 1080, quality ~70), or null if no grant/frame yet. */
+
     String captureBase64Jpeg() {
-        // Brief wait for the first frame after a fresh grant.
+
         for (int i = 0; i < 20 && ready && latest == null; i++) {
             try { Thread.sleep(100); } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -142,8 +134,8 @@ final class ScreenshotManager {
         if (!ready || bmp == null) return null;
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         synchronized (this) {
-            // latest may be recycled by the frame listener; copy under lock is
-            // not enough (listener doesn't take this lock), so compress a copy.
+
+
             Bitmap copy;
             try {
                 copy = bmp.copy(Bitmap.Config.ARGB_8888, false);

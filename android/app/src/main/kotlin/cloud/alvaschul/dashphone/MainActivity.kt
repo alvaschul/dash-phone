@@ -111,17 +111,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Dash Phone v1.1 UI — Jetpack Compose + Material3 liquid glass.
- *
- * Design references (design_reference_library): liquid-glass-ui (real
- * refraction feel, springs that stop at rest, reduced-motion respected) and
- * 60fps-design (one or two delightful details per surface, springy press
- * feedback). Adapted to native Compose: AGSL aurora shader (API 33+),
- * Haze backdrop blur through the panels, specular rims that lean with
- * device tilt, spring entry choreography, living PAUSE glow, connection
- * orb. All control logic (accessibility / WS / relay) is untouched Java.
- */
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,8 +190,8 @@ private fun DashPhoneScreen() {
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    // Poll only while foregrounded — animations and polling both rest
-    // when the app is backgrounded (battery + 60fps budget).
+
+
     LaunchedEffect(active) {
         while (active) {
             state = readState(ctx)
@@ -341,7 +331,7 @@ private fun DashPhoneScreen() {
                 }
             }
 
-            // Log lines slide in with spring placement as commands land.
+
             items(
                 items = state.logLines.mapIndexed { i, line ->
                     val occurrence = state.logLines.subList(0, i).count { it == line }
@@ -386,7 +376,6 @@ private fun DashPhoneScreen() {
     }
 }
 
-// ---------------------------------------------------------------- panels --
 
 @Composable
 private fun RelayPanel(
@@ -615,12 +604,7 @@ private fun GlassField(
     )
 }
 
-// ------------------------------------------------------------- glass bits --
 
-/**
- * Frosted panel: Haze backdrop blur (real, with tint + grain) + specular
- * rim whose highlight leans with device tilt. Blur budget: panels only.
- */
 @Composable
 private fun GlassPanel(
     hazeState: HazeState,
@@ -653,7 +637,7 @@ private fun GlassPanel(
                 )
             )
             .drawBehind {
-                // Specular sheen that slides with tilt (draw-phase read).
+
                 val t = tilt.value
                 val cx = size.width * (0.28f + t.x * 0.22f)
                 val cy = -size.height * 0.25f + t.y * size.height * 0.12f
@@ -751,7 +735,7 @@ private fun GlassButton(
     }
 }
 
-/** The kill switch: saturated glass slab with a living glow. */
+
 @Composable
 private fun PauseSlab(paused: Boolean, motion: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -787,7 +771,7 @@ private fun PauseSlab(paused: Boolean, motion: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .drawBehind {
-                // Living glow spilling past the slab edges (draw-phase).
+
                 val a = if (motion) glow else 0.5f
                 drawRect(
                     brush = Brush.radialGradient(
@@ -842,7 +826,7 @@ private fun PauseSlab(paused: Boolean, motion: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Pulsing connection orb: rings breathe outward when live. */
+
 @Composable
 private fun ConnectionOrb(
     connected: Boolean,
@@ -890,17 +874,16 @@ private fun ConnectionOrb(
     }
 }
 
-// ----------------------------------------------------------------- motion --
 
 private val OvershootEasing = Easing { fraction ->
-    // easeOutBack — the liquid-glass spring feel without a physics loop.
+
     val c1 = 1.70158f
     val c3 = c1 + 1f
     val t = fraction - 1f
     1f + c3 * t * t * t + c1 * t * t
 }
 
-/** Staggered spring entry: fade + rise + settle, panel by panel. */
+
 @Composable
 private fun Modifier.entry(index: Int, entered: Boolean, motion: Boolean): Modifier {
     val progress by animateFloatAsState(
@@ -921,7 +904,7 @@ private fun Modifier.entry(index: Int, entered: Boolean, motion: Boolean): Modif
     }
 }
 
-/** Device tilt as draw-phase state (specular sheen leans with the phone). */
+
 @Composable
 private fun rememberTilt(motion: Boolean): State<Offset> {
     val ctx = LocalContext.current
@@ -933,7 +916,7 @@ private fun rememberTilt(motion: Boolean): State<Offset> {
         if (sm == null || sensor == null) return@DisposableEffect onDispose {}
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                // Low-pass so the sheen glides instead of jittering.
+
                 val target = Offset(
                     (-event.values[0] / 9.8f).coerceIn(-1f, 1f),
                     (event.values[1] / 9.8f).coerceIn(-1f, 1f),
@@ -952,7 +935,6 @@ private fun rememberTilt(motion: Boolean): State<Offset> {
     return tilt
 }
 
-// ----------------------------------------------------------------- aurora --
 
 private const val AURORA_AGSL = """
 uniform float2 iResolution;
@@ -1000,7 +982,6 @@ half4 main(float2 fragCoord) {
     col = mix(col, teal, smoothstep(0.62, 1.0, fbm(p * 2.2 + float2(-t, t))) * 0.45);
     col = mix(col, pink, smoothstep(0.70, 1.05, flow * flow2 * 1.9) * 0.50);
 
-    // Soft moving glows so the glass has something to refract.
     float2 g1 = float2(0.15 + 0.10 * sin(iTime * 0.11), 0.10);
     float2 g2 = float2(0.95, 0.30 + 0.08 * cos(iTime * 0.09));
     float2 g3 = float2(0.90, 0.92 + 0.06 * sin(iTime * 0.07));
@@ -1008,7 +989,6 @@ half4 main(float2 fragCoord) {
     col += violet * 0.35 * exp(-dot(uv - g2, uv - g2) * 5.0);
     col += pink * 0.30 * exp(-dot(uv - g3, uv - g3) * 5.0);
 
-    // Gentle vignette + grain for the frosted feel.
     float vig = smoothstep(1.25, 0.45, length(uv - float2(0.5, 0.45)));
     col *= mix(0.82, 1.0, vig);
     col += (hash(fragCoord + fract(iTime)) - 0.5) * 0.018;
@@ -1016,11 +996,7 @@ half4 main(float2 fragCoord) {
 }
 """
 
-/**
- * Animated aurora backdrop. AGSL shader on API 33+ (Alva's phone);
- * drifting gradient blobs below that. Time is read in the draw phase,
- * and the clock stops when backgrounded or reduced-motion is on.
- */
+
 @Composable
 private fun AuroraBackdrop(motion: Boolean, active: Boolean, modifier: Modifier) {
     val running = motion && active
@@ -1044,7 +1020,7 @@ private fun AuroraBackdrop(motion: Boolean, active: Boolean, modifier: Modifier)
                 shader.setFloatUniform("iTime", timeSec)
                 drawRect(brush = ShaderBrush(shader))
             } else {
-                // Fallback: drifting radial blobs over deep navy.
+
                 drawRect(
                     brush = Brush.linearGradient(
                         listOf(Color(0xFF070B20), Color(0xFF121036))

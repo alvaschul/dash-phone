@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""Dash Phone relay v1.1 — single-file, Python stdlib only.
 
-Two localhost listeners:
-  127.0.0.1:8791  public phone side (Caddy proxies /phone/* -> here, prefix stripped)
-                   GET /healthz, WebSocket /ws
-  127.0.0.1:8792  admin API (NEVER proxied; Dash reaches it over SSH)
-
-Protocol (fixed):
-  Phone connects WSS with headers:
-    Authorization: Bearer <token>                      (paired phone), or
-    X-Pair-Code: <6 digits> + X-Device: <model>        (pairing)
-  Relay -> phone: {"type":"hello","paired":true}
-                  {"type":"paired","token":"..."}      (after pairing approval)
-                  {"type":"error","error":"unauthorized"} + close (bad auth)
-                  {"type":"cmd","id":"<uuid>","cmd":"<name>","args":{...}}
-  Phone -> relay: {"type":"result","id":"...","ok":bool,"data":{...}|"error":"..."}
-                  {"type":"status",...} anytime
-  Allowed commands only: ping, status, tap, swipe, long_press, type_text, key,
-  launch_app, screenshot, ui_dump, click_text, notifications, push_file.
-
-  File push (v1.1): POST /push on the admin API with
-  {"filename": "...", "mime_type": "image/jpeg" (optional, derived from the
-   extension), "data_base64": "...", "timeout_s": 120}. The relay validates
-  name/mime/magic/size (<=25 MiB, image/video only), then forwards it to the
-  phone as a push_file command; the app saves it via MediaStore into
-  Pictures/DashPhone and returns {name, uri, size, mime_type, relative_path}.
-  Command log records push_file name+size only — never the payload.
-
-Only the SHA-256 hash of the phone token is stored (state.json, mode 600).
-Command log records timestamp/cmd/ok/duration only — never args or payloads.
-"""
 
 import base64
 import hashlib
@@ -61,8 +31,8 @@ ALLOWED_COMMANDS = {
     "push_file",
 }
 
-# push_file limits / allowlist (validated here AND again in the app)
-MAX_PUSH_FILE_BYTES = 25 * 1024 * 1024          # 25 MiB decoded
+
+MAX_PUSH_FILE_BYTES = 25 * 1024 * 1024
 PUSH_MIME_BY_EXT = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".webp": "image/webp", ".gif": "image/gif",
@@ -73,15 +43,15 @@ PUSH_FILENAME_RE = re.compile(
     re.IGNORECASE)
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-MAX_MESSAGE_BYTES = 40 * 1024 * 1024   # push_file: 25 MiB file as base64 JSON (~33 MiB)
+MAX_MESSAGE_BYTES = 40 * 1024 * 1024
 MAX_ADMIN_BODY = 1024 * 1024
-MAX_PUSH_BODY = 40 * 1024 * 1024       # /push only: base64 of a 25 MiB file + JSON
-PAIR_TTL_S = 600                       # pairing code expires after 10 min
-PAIR_RATE_MAX = 10                     # pairing attempts per IP per window
+MAX_PUSH_BODY = 40 * 1024 * 1024
+PAIR_TTL_S = 600
+PAIR_RATE_MAX = 10
 PAIR_RATE_WINDOW_S = 600
 MAX_PENDING = 5
 PING_EVERY_S = 25
-DEAD_AFTER_S = 90                      # no frame (incl. pong) for this long -> close
+DEAD_AFTER_S = 90
 
 log = logging.getLogger("dash-phone-relay")
 cmd_log = logging.getLogger("dash-phone-commands")
@@ -92,7 +62,7 @@ def iso(ts=None):
 
 
 def _push_magic_ok(ext, data):
-    """Cheap signature check so a renamed non-media file is refused."""
+
     if ext in (".jpg", ".jpeg"):
         return data[:3] == b"\xff\xd8\xff"
     if ext == ".png":
@@ -104,13 +74,13 @@ def _push_magic_ok(ext, data):
     if ext in (".mp4", ".mov"):
         return len(data) >= 8 and data[4:8] == b"ftyp"
     if ext == ".webm":
-        return data[:4] == b"\x1a\x45\xdf\xa3"  # EBML header
+        return data[:4] == b"\x1a\x45\xdf\xa3"
     return False
 
 
 def validate_push_args(args):
-    """Validate push_file args. Returns (clean_args, error, http_status).
-    Exactly one of clean_args / error is set."""
+
+
     if not isinstance(args, dict):
         return None, "push args must be an object", 400
     filename = args.get("filename")
@@ -126,12 +96,11 @@ def validate_push_args(args):
     if not isinstance(b64, str) or not b64:
         return None, "data_base64 required", 400
     b64 = re.sub(r"\s+", "", b64)
-    # Reject oversize before decoding: base64 expands 3 bytes -> 4 chars.
     if len(b64) > ((MAX_PUSH_FILE_BYTES + 2) // 3) * 4 + 4:
         return None, f"file too large (max {MAX_PUSH_FILE_BYTES} bytes)", 413
     try:
         data = base64.b64decode(b64, validate=True)
-    except ValueError:  # binascii.Error is a ValueError
+    except ValueError:
         return None, "data_base64 is not valid base64", 400
     if not data:
         return None, "file is empty", 400
@@ -144,16 +113,15 @@ def validate_push_args(args):
     return clean, None, 200
 
 
-# ---------------------------------------------------------------- state ----
 class Relay:
     def __init__(self):
         self.lock = threading.Lock()
-        self.phone = None              # authenticated PhoneConn or None
-        self.pending = {}              # code -> PhoneConn (awaiting approval)
-        self.waiters = {}              # cmd id -> {"event": Event, "result": dict}
+        self.phone = None
+        self.pending = {}
+        self.waiters = {}
         self.last_status = None
         self.last_status_at = None
-        self.pair_attempts = {}        # ip -> [timestamps]
+        self.pair_attempts = {}
         self.token_hash = None
         self.token_created_at = None
         self.token_device = None
@@ -169,7 +137,7 @@ class Relay:
             self.token_device = st.get("device")
         except FileNotFoundError:
             pass
-        except Exception as e:  # corrupt state must not crash-loop the service
+        except Exception as e:
             log.error("state load failed: %s", e)
 
     def _save_state_locked(self):
@@ -209,7 +177,6 @@ class Relay:
 relay = Relay()
 
 
-# ------------------------------------------------------------- websocket ----
 def ws_accept_key(key):
     digest = hashlib.sha1((key + WS_GUID).encode()).digest()
     return base64.b64encode(digest).decode()
@@ -232,7 +199,7 @@ def encode_frame(opcode, payload=b""):
 
 
 class PhoneConn:
-    """One phone WebSocket connection (authenticated or pairing-pending)."""
+
 
     def __init__(self, handler, ip, device):
         self.handler = handler
@@ -283,8 +250,8 @@ class PhoneConn:
         return data
 
     def read_message(self):
-        """Read one complete message. Returns (opcode, payload bytes).
-        Handles fragmentation and control frames inline; returns None on close."""
+
+
         frag_opcode = None
         frag_parts = []
         frag_size = 0
@@ -298,7 +265,7 @@ class PhoneConn:
             if rsv:
                 self.close(1002, "rsv")
                 return None
-            if not masked:  # RFC6455: client frames MUST be masked
+            if not masked:
                 self.close(1002, "unmasked")
                 return None
             if length == 126:
@@ -317,18 +284,18 @@ class PhoneConn:
                 payload[i] ^= mask[i & 3]
             self.last_activity = time.time()
 
-            if opcode == 0x8:  # close
+            if opcode == 0x8:
                 self.close(1000)
                 return None
-            if opcode == 0x9:  # ping -> pong
+            if opcode == 0x9:
                 try:
                     self.send_raw(encode_frame(0xA, bytes(payload)))
                 except OSError:
                     return None
                 continue
-            if opcode == 0xA:  # pong
+            if opcode == 0xA:
                 continue
-            if opcode in (0x1, 0x2):  # text / binary
+            if opcode in (0x1, 0x2):
                 if frag_opcode is not None:
                     self.close(1002, "interleaved data frame")
                     return None
@@ -336,7 +303,7 @@ class PhoneConn:
                     return opcode, bytes(payload)
                 frag_opcode, frag_parts, frag_size = opcode, [bytes(payload)], length
                 continue
-            if opcode == 0x0:  # continuation
+            if opcode == 0x0:
                 if frag_opcode is None:
                     self.close(1002, "unexpected continuation")
                     return None
@@ -353,7 +320,7 @@ class PhoneConn:
 
 
 def detach_conn(conn):
-    """Remove conn from relay registries if present."""
+
     with relay.lock:
         if relay.phone is conn:
             relay.phone = None
@@ -362,7 +329,7 @@ def detach_conn(conn):
 
 
 def become_phone(conn):
-    """Make conn the single authenticated phone, replacing any previous one."""
+
     old = None
     with relay.lock:
         old = relay.phone if relay.phone is not conn else None
@@ -378,7 +345,7 @@ def become_phone(conn):
 
 def handle_phone_message(conn, opcode, payload):
     if opcode != 0x1:
-        return  # protocol is JSON text only; ignore binary
+        return
     try:
         msg = json.loads(payload.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
@@ -400,16 +367,14 @@ def handle_phone_message(conn, opcode, payload):
             waiter["event"].set()
         else:
             log.warning("result for unknown id from %s", conn.device)
-    # anything else: ignore
 
 
-# -------------------------------------------------------------- handlers ----
 class JsonHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "dash-phone-relay"
     sys_version = ""
 
-    def log_message(self, fmt, *args):  # keep journal clean; we log what matters
+    def log_message(self, fmt, *args):
         pass
 
     def send_json(self, code, obj):
@@ -457,7 +422,7 @@ class PhoneHandler(JsonHandler):
         self.send_json(404, {"ok": False, "error": "not found"})
 
     def client_ip(self):
-        # Listener is localhost-only behind Caddy, which sets X-Forwarded-For.
+
         xff = self.headers.get("X-Forwarded-For")
         if xff:
             return xff.split(",")[0].strip()
@@ -503,7 +468,7 @@ class PhoneHandler(JsonHandler):
                     return
                 old = None
                 with relay.lock:
-                    # prune expired first so the cap counts only live pendings
+
                     now = time.time()
                     for code in [c for c, p in relay.pending.items()
                                  if now - p.connected_at > PAIR_TTL_S]:
@@ -607,7 +572,7 @@ class AdminHandler(JsonHandler):
         if conn is None or not conn.alive:
             self.send_json(404, {"ok": False, "error": "no pending pairing for code"})
             return
-        token = secrets.token_urlsafe(32)  # 32 random bytes, urlsafe
+        token = secrets.token_urlsafe(32)
         with relay.lock:
             relay.token_hash = hashlib.sha256(token.encode()).hexdigest()
             relay.token_created_at = iso()
@@ -650,8 +615,8 @@ class AdminHandler(JsonHandler):
         self.dispatch_to_phone(cmd, args, timeout_s, log_extra)
 
     def handle_push(self):
-        """POST /push {filename, mime_type?, data_base64, timeout_s?}
-        -> push_file command to the phone; returns the phone's result."""
+
+
         body = self.read_json_body(MAX_PUSH_BODY)
         if not isinstance(body, dict):
             self.send_json(400, {"ok": False, "error": "JSON body required (max 40 MiB)"})
@@ -708,7 +673,7 @@ class AdminHandler(JsonHandler):
                      "ok" if result.get("ok") else "error", duration_ms, log_extra)
         self.send_json(200, result)
 
-# --------------------------------------------------------------- sweeper ----
+
 def sweeper():
     while True:
         time.sleep(5)

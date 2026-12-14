@@ -24,8 +24,8 @@ public class DashAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         LogStore.add("Accessibility service connected");
-        // Persistence path after reboot: accessibility services restart with
-        // the system, so (re)start the connection + foreground service here.
+
+
         ConnectionManager.get().start(this);
         PhoneService.start(this);
         ConnectionManager.get().sendStatus();
@@ -33,8 +33,8 @@ public class DashAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // No event harvesting: the tree is read only on an explicit ui_dump /
-        // click_text / type_text command.
+
+
     }
 
     @Override
@@ -53,7 +53,6 @@ public class DashAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
-    // ---- gestures -------------------------------------------------------
 
     private boolean gesture(Path path, long durationMs) throws Exception {
         GestureDescription.Builder builder = new GestureDescription.Builder();
@@ -91,7 +90,6 @@ public class DashAccessibilityService extends AccessibilityService {
         gesture(p, durationMs);
     }
 
-    // ---- keys -----------------------------------------------------------
 
     void key(String name) throws Exception {
         int action;
@@ -107,7 +105,7 @@ public class DashAccessibilityService extends AccessibilityService {
     private void pressEnter() throws Exception {
         AccessibilityNodeInfo focused = findFocusedEditable();
         if (focused == null) throw new Exception("enter: no focused editable field");
-        // IME enter action (API 30+); fall back to appending a newline.
+
         try {
             if (focused.performAction(
                     AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) return;
@@ -121,14 +119,13 @@ public class DashAccessibilityService extends AccessibilityService {
         }
     }
 
-    // ---- typing ---------------------------------------------------------
 
     AccessibilityNodeInfo findFocusedEditable() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return null;
         AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         if (focused != null && focused.isEditable()) return focused;
-        // BFS fallback: any focused+editable node in the tree.
+
         ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<AccessibilityNodeInfo>();
         queue.add(root);
         int seen = 0;
@@ -154,7 +151,6 @@ public class DashAccessibilityService extends AccessibilityService {
         }
     }
 
-    // ---- UI tree --------------------------------------------------------
 
     JSONObject uiDump() throws Exception {
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -199,7 +195,6 @@ public class DashAccessibilityService extends AccessibilityService {
         return s.length() > 300 ? s.substring(0, 300) : s;
     }
 
-    // ---- click by text --------------------------------------------------
 
     JSONObject clickText(String needle) throws Exception {
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -225,7 +220,7 @@ public class DashAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo target = match;
         while (target != null && !target.isClickable()) target = target.getParent();
         if (target == null) {
-            // Not clickable and no clickable ancestor: tap its centre instead.
+
             Rect r = new Rect();
             match.getBoundsInScreen(r);
             tap(r.centerX(), r.centerY());
